@@ -95,6 +95,23 @@ wc -l baseline.txt ranked.txt
 
 The optional example model can be used by adding `--rank-model research/models/rank100.txt` before the integers. In the initial end-to-end ablations, model-free adaptive ALNS was more promising than adding the ranker. The committed example model was trained on query-relative achieved completion costs, rather than random-walk distances. `--adaptive` races a larger partition portfolio, `--alns` adds regret-based query repair, and `--rank-model` is optional. In the initial 8-case, 2-second 100-element comparison, adaptive ALNS reduced median 445.5 → **433.5** (best 405); ranked ALNS median 436.5. For 500 elements, adaptive alone was stronger than ALNS in the small 2-second experiment. For details, training and ablations, see [rank search](docs/rank_search.md). The options do not change the mandatory C program.
 
+### C++ research: joint memetic search
+
+The genome encodes the removed set (and therefore the retained circular increasing subsequence), removal order, circular B order, and reinsertion order. Unlike the previous order-only search it can change the initial distribution and both phases. Each candidate is scored exactly within its rotation/push macro family using Fenwick trees.
+
+```sh
+make -C research
+make -C research test
+research/memetic 5000 12 --seed 42 $ARG < best.txt > memetic.txt
+./checker $ARG < memetic.txt
+wc -l best.txt memetic.txt
+
+# Paired comparison with multi, and a second-budget warm start
+python3 benchmarks/compare_memetic.py --n 100 --cases 10 --budget-ms 2000 --warm
+```
+
+See [joint memetic search](docs/memetic_search.md) for invariants, limitations, and measurements. The C submission is unchanged.
+
 ### Learning experiment
 
 Train outside the C submission; only NumPy is required (Python 3.10+).
@@ -131,6 +148,7 @@ docs/         # Research plan and initial results
 - [ ] Full Norminette and leak checks in the 42 environment
 - [x] Multi-start distribution / rollout / exact insertion-window DP / iterated order search (initial implementation)
 - [x] Learning to Rank with query-level rollout targets, adaptive portfolio allocation and initial ablations
+- [x] Joint removal/circular-order/reinsertion memetic search and differential tests
 - [ ] Improve learned ranking end-to-end utility and larger-budget ALNS
 - [ ] Improve feature representations and learned cost model
 - [ ] Same-input and matched-runtime comparison with reference solver
