@@ -21,3 +21,6 @@ research/memetic
 research/test_genome
 
 research/test_symmetry
+
+research/patch
+research/test_bridge

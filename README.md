@@ -138,6 +138,34 @@ the full budget on the inverse permutation; `--dual` alternates two persistent
 populations and migrates global improvements; `--sym-seeds` imports inverse C
 solutions into a single forward population. See [symmetry search](docs/symmetry_search.md).
 
+### C++ research: unrestricted trajectory patching
+
+The two-phase genome cannot represent every push_swap solution. The patch
+solver searches between intermediate states of a verified incumbent using
+all eleven operations, including arbitrary interleavings of PA and PB.
+It can also index overlapping graph neighborhoods around many trajectory
+states to identify shortcuts.
+
+```sh
+make -C research
+make -C research test
+# $ARG must match the input used to produce best.txt.
+research/patch 10000 12 --plateau $ARG < best.txt > patched.txt
+./checker $ARG < patched.txt
+wc -l best.txt patched.txt
+
+# Strict fixed-window search without collision indexing or equal moves.
+research/patch 10000 12 --collision-depth 0 $ARG < best.txt > strict.txt
+
+# Equal-budget ablation after identical memetic warm starts.
+python3 benchmarks/compare_patch.py --n 100 --cases 4 --budget-ms 1500 --warm-ms 1000
+```
+
+Arguments: `patch MILLISECONDS MAX_WINDOW [--nodes N] [--collision-depth 0..4] [--plateau] [--seed N] INT...`.
+The default collision radius is 3. Maximum window is 4–14; the budget and
+node caps limit enumeration. Full correctness is checked before output.
+See [trajectory patching](docs/patch_search.md). The C submission is unchanged.
+
 ### Learning experiment
 
 Train outside the C submission; only NumPy is required (Python 3.10+).
@@ -176,6 +204,7 @@ docs/         # Research plan and initial results
 - [x] Learning to Rank with query-level rollout targets, adaptive portfolio allocation and initial ablations
 - [x] Joint removal/circular-order/reinsertion memetic search and differential tests
 - [x] Inverse-permutation search, dual-population migration, symmetric seeding
+- [x] Unrestricted local trajectory patching, bidirectional search and multi-source collisions
 - [ ] Improve learned ranking end-to-end utility and larger-budget ALNS
 - [ ] Improve feature representations and learned cost model
 - [ ] Same-input and matched-runtime comparison with reference solver
