@@ -10,7 +10,7 @@
 
 - C: リングバッファ、入力検証、5要素以下の厳密BFS、循環LIS、chunk分割、同時回転、複数戦略の最良解選択、等価な操作列の短縮。
 - Bonus: 標準入力から11命令を読み込み、正しく整列されたか検証する独立の `checker`。
-- C++: 8要素以下の厳密BFS、Pattern Database、macro-action beam search、短い区間の再探索。
+- C++: 8要素以下の厳密BFS、Pattern Database、macro-action beam search、短い区間の再探索。新たに Multi-start・Greedy Rollout・固定末尾の厳密Window DP・Fenwick Treeによる順序評価・Iterated Order Searchを追加。
 - Python / NumPy: random-walk事前学習、baseline解からの学習、Bellman更新、厳密BFSラベルによる小規模学習・評価、C++推論用MLPのエクスポート。
 
 **現在のステータス:** 実装済みの初期ソルバー。満点基準に対するランダム試験は合格したが、競合記録を超えるという研究目標は未達。
@@ -24,7 +24,9 @@
 | 100 | 482 | 451 | 506 | <700 | 100/100 | 363 |
 | 500 | 3,845 | 3,594 | 4,121 | <5,500 | 100/100 | 2,970 |
 
-研究版の100要素10ケース比較は、C版中央値483.5 → 非学習ビーム版470、学習型ビーム版479。学習モデルの効果はまだ確認できず、非学習版が優位だった。
+研究版の初期100要素10ケース比較は、C版中央値483.5 → 非学習ビーム版470、学習型ビーム版479。学習モデルの効果はまだ確認できず、非学習版が優位だった。
+
+新しいMulti-start/Window DPの約2秒・同一入力比較では、100要素10ケースで旧ビーム中央値477.5 → **444**、500要素5ケースで3741 → **3628**。全15ケースで旧版より短い解を得た。詳細: [Multi-start experiment](docs/multi_search.md)。
 
 詳細・生データ・制約: [Experimental results](docs/results.md)。研究の背景と設計: [Research plan](docs/research_plan.md)。
 
@@ -62,6 +64,24 @@ ARG="9 2 7 8 5 1 4 3 6 0"
 
 The beam executable reads an incumbent operation sequence on stdin, verifies it, explores alternative reinsertion paths, and emits a verified sequence no longer than the incumbent.
 
+### C++ research: multi-start + rollout + window DP
+
+```sh
+make -C research
+make -C research test
+ARG=$(shuf -i 0-99999 -n 100 | xargs)
+./push_swap $ARG > baseline.txt
+research/multi 2000 128 8 4 2 $ARG < baseline.txt > multi.txt
+wc -l baseline.txt multi.txt
+./checker $ARG < multi.txt
+
+# multi MILLISECONDS WIDTH BRANCH STARTS ROLLOUT_DEPTH INT...
+# Paired comparison with the previous non-learning beam:
+python3 benchmarks/compare_search.py --n 100 --cases 10 --budget-ms 2000 --old-width 512 --old-branch 16
+```
+
+Search diagnostics go to stderr; stdout contains only the verified operation sequence. The time budget is approximate. The new solver is model-free for now: [algorithm and experiment](docs/multi_search.md).
+
 ### Learning experiment
 
 Train outside the C submission; only NumPy is required (Python 3.10+).
@@ -96,7 +116,8 @@ docs/         # Research plan and initial results
 - [x] Experimental diffusion-distance / Bellman MLP training and C++ inference
 - [x] Initial reproducible tests and ablations
 - [ ] Full Norminette and leak checks in the 42 environment
-- [ ] Stronger distribution / reinsertion-order search and wider local exact search
+- [x] Multi-start distribution / rollout / exact insertion-window DP / iterated order search (initial implementation)
+- [ ] Learning to Rank with query-level rollout targets and ablations
 - [ ] Improve feature representations and learned cost model
 - [ ] Same-input and matched-runtime comparison with reference solver
 - [ ] Reach the competitive medians (100: <350, 500: <2900), then stretch targets (<330/<2600)

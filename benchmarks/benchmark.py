@@ -23,7 +23,11 @@ def benchmark(args,n):
         argv=list(map(str,values))
         start=time.perf_counter()
         baseline=subprocess.check_output([str(ROOT/"push_swap"),*argv],timeout=60)
-        if args.beam:
+        if args.multi:
+            output=subprocess.check_output([str(ROOT/"research/multi"),str(args.budget_ms),
+                     str(args.width),str(args.branch),str(args.starts),str(args.rollout_depth),*argv],
+                     input=baseline,timeout=max(60,args.budget_ms/1000+10),stderr=subprocess.DEVNULL)
+        elif args.beam:
             output=subprocess.check_output([str(ROOT/"research/beam"),str(args.width),
                      str(args.branch),args.model,str(args.pdb),*argv],input=baseline,timeout=60)
         else:
@@ -49,7 +53,9 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--sizes",type=int,nargs="+",default=[100,500]);p.add_argument("--cases",type=int,default=100)
     p.add_argument("--seed",type=int,default=42);p.add_argument("--checker")
-    p.add_argument("--beam",action="store_true");p.add_argument("--width",type=int,default=16)
+    mode=p.add_mutually_exclusive_group();mode.add_argument("--beam",action="store_true");mode.add_argument("--multi",action="store_true")
+    p.add_argument("--budget-ms",type=int,default=2000);p.add_argument("--starts",type=int,default=4);p.add_argument("--rollout-depth",type=int,default=2)
+    p.add_argument("--width",type=int,default=16)
     p.add_argument("--branch",type=int,default=6);p.add_argument("--model",default="-")
     p.add_argument("--pdb",type=int,default=0);p.add_argument("--csv",type=Path)
     args=p.parse_args()
