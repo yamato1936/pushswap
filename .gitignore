@@ -1,0 +1,11 @@
+*.o
+push_swap
+checker
+research/exact
+research/beam
+research/*.csv
+research/*.json
+__pycache__/
+*.pyc
+*.log
+research/model*.txt
