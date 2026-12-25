@@ -1,5 +1,5 @@
 #include "genome.hpp"
-#include "optimizer.hpp"
+#include "symmetry.hpp"
 #include <iostream>
 #include <unordered_set>
 
@@ -45,11 +45,11 @@ class Search {
     const State& initial;
     std::mt19937 rng;
     int limit;
-    Deadline deadline;
     std::vector<Individual> pop;
+    Individual elite{{},std::numeric_limits<std::size_t>::max(),0};
     std::vector<Op> best;
     std::unordered_set<std::string> seed_seen;
-    std::size_t trials=0,updates=0,initial_genomes=0,crosses=0,keep_changes=0,local_steps=0;
+    std::size_t trials=0,updates=0,initial_genomes=0,crosses=0,keep_changes=0,local_steps=0,migrations=0;
     void offer(const Genome& g,std::size_t cost) {
         if(cost>=best.size())return;
         auto ops=decode_genome(initial,g);
@@ -85,17 +85,25 @@ class Search {
         }
     }
 public:
-    Search(const State& s,int population,unsigned seed,Deadline end,std::vector<Op> incumbent)
-      :initial(s),rng(seed),limit(population),deadline(end),best(std::move(incumbent)) {}
+    Search(const State& s,int population,unsigned seed,std::vector<Op> incumbent)
+      :initial(s),rng(seed),limit(population),best(std::move(incumbent)) {}
     void add_ops(const std::vector<Op>& ops){
         if(!valid(initial,ops))return;
         if(ops.size()<best.size()){best=ops;++updates;}
         if(auto g=extract_genome(initial,ops))seed_genome(std::move(*g));
     }
-    std::vector<Op> run(Deadline seeds){
+    void initialize(Deadline seeds,bool symmetric_seeds=false){
         auto incumbent=best;add_ops(incumbent);
-        if(initial.goal()||initial.n()<3)return best;
-        enumerate_c_solutions(initial,seeds,[&](std::vector<Op> ops){add_ops(ops);});
+        if(initial.goal()||initial.n()<3)return;
+        auto now=Clock::now();
+        auto native_end=symmetric_seeds?now+(seeds-now)/2:seeds;
+        enumerate_c_solutions(initial,native_end,[&](std::vector<Op> ops){add_ops(ops);});
+        if(symmetric_seeds){
+            auto inverted=inverse_permutation(initial);
+            enumerate_c_solutions(inverted,seeds,[&](std::vector<Op> ops){
+                add_ops(inverse_solution(inverted,ops));
+            });
+        }
         for(int i=0;i<limit&&(pop.empty()||Clock::now()<seeds);++i)seed_genome(fresh(initial,rng,i%5));
         if(pop.empty())seed_genome(fresh(initial,rng,0));
         std::stable_sort(pop.begin(),pop.end(),[](const auto& a,const auto& b){return a.cost<b.cost;});
@@ -114,7 +122,28 @@ public:
             }
             pop=std::move(diverse);
         }
-        Individual elite=*std::min_element(pop.begin(),pop.end(),[](const auto& a,const auto& b){return a.cost<b.cost;});
+        elite=*std::min_element(pop.begin(),pop.end(),[](const auto& a,const auto& b){return a.cost<b.cost;});
+    }
+    // Preserve both evolving populations across time slices. A migrated
+    // incumbent is accepted even if it lies outside the genome family.
+    void inject(const std::vector<Op>& ops){
+        if(ops.size()>=best.size())return;
+        if(!valid(initial,ops))throw std::runtime_error("invalid migrated solution");
+        best=ops;++updates;++migrations;
+        if(auto g=extract_genome(initial,ops)){
+            auto cost=genome_cost(initial,*g);
+            Individual migrant{std::move(*g),cost,0};
+            if(cost<elite.cost)elite=migrant;
+            if(!pop.empty()){
+                auto worst=std::max_element(pop.begin(),pop.end(),[](const auto& a,const auto& b){return a.cost<b.cost;});
+                if(cost<worst->cost)*worst=migrant;
+            }
+            offer(migrant.g,cost);
+        }
+    }
+    const std::vector<Op>& best_ops() const {return best;}
+    void advance(Deadline deadline){
+        if(pop.empty())return;
         while(Clock::now()<deadline){
             ++trials;
             int p=rng()%pop.size();
@@ -162,23 +191,27 @@ public:
                 if(worst->cost>elite.cost+initial.n()/4){*worst=elite;for(int k=0;k<3;++k)improve(worst->g,rng()%80);worst->cost=genome_cost(initial,worst->g);if(worst->cost<elite.cost)elite=*worst;offer(worst->g,worst->cost);}
             }
         }
-        return best;
     }
     void stats() const {
         std::cerr<<"genomes="<<initial_genomes<<" population="<<pop.size()<<" trials="<<trials
           <<" crosses="<<crosses<<" keep_mutations="<<keep_changes<<" local_dp="<<local_steps
-          <<" improvements="<<updates;
+          <<" migrations="<<migrations<<" improvements="<<updates;
     }
 };
 int main(int argc,char** argv){
     try{
-        if(argc<4)throw std::runtime_error("usage: memetic MILLISECONDS POPULATION [--seed N] INT... < incumbent.ops");
+        if(argc<4)throw std::runtime_error("usage: memetic MILLISECONDS POPULATION [--seed N] [--inverse|--dual|--sym-seeds] INT... < incumbent.ops");
         int ms=std::stoi(argv[1]),population=std::stoi(argv[2]),first=3;
-        unsigned seed=42;
-        if(std::string(argv[first])=="--seed"){
-            if(argc<6)throw std::runtime_error("missing seed or input");
-            seed=static_cast<unsigned>(std::stoul(argv[first+1]));first+=2;
+        unsigned seed=42;bool dual=false,inv_only=false,sym_seeds=false;
+        while(first<argc){
+            std::string opt=argv[first];
+            if(opt=="--seed"){if(++first==argc)throw std::runtime_error("missing seed");seed=static_cast<unsigned>(std::stoul(argv[first++]));}
+            else if(opt=="--dual"){dual=true;++first;}
+            else if(opt=="--inverse"){inv_only=true;++first;}
+            else if(opt=="--sym-seeds"){sym_seeds=true;++first;}
+            else break;
         }
+        if(static_cast<int>(dual)+static_cast<int>(inv_only)+static_cast<int>(sym_seeds)>1)throw std::runtime_error("choose one orientation mode");
         if(ms<1||ms>600000||population<1||population>128||first>=argc)throw std::runtime_error("invalid settings");
         std::vector<int> values;
         for(int i=first;i<argc;++i){std::size_t len=0;int x=std::stoi(argv[i],&len);if(len!=std::string(argv[i]).size())throw std::runtime_error("bad integer");values.push_back(x);}
@@ -186,12 +219,54 @@ int main(int argc,char** argv){
         while(std::getline(std::cin,line))incumbent.push_back(parse_op(line));
         if(!valid(initial,incumbent))throw std::runtime_error("invalid incumbent");
         auto begin=Clock::now();
-        Search search(initial,population,seed,begin+std::chrono::milliseconds(ms),std::move(incumbent));
-        auto ops=search.run(begin+std::chrono::milliseconds(ms*15/100));
-        if(!valid(initial,ops))throw std::runtime_error("invalid output");
+        auto deadline=begin+std::chrono::milliseconds(ms);
+        auto seeds=begin+std::chrono::milliseconds(ms*15/100);
+        std::vector<Op> ops=incumbent;
+        if(initial.goal()||initial.n()<3){
+            std::cerr<<"trivial instance";
+        }else if(!dual){
+            State oriented=inv_only?inverse_permutation(initial):initial;
+            auto start=inv_only?inverse_solution(initial,incumbent):incumbent;
+            Search search(oriented,population,seed,std::move(start));
+            search.initialize(seeds,sym_seeds);
+            search.advance(deadline);
+            ops=inv_only?inverse_solution(oriented,search.best_ops()):search.best_ops();
+            std::cerr<<"orientation="<<(inv_only?"inverse":sym_seeds?"sym-seeds":"forward")<<" ";
+            search.stats();
+        }else{
+            State inverted=inverse_permutation(initial);
+            Search forward(initial,population,seed,incumbent);
+            Search backward(inverted,population,seed^0x9e3779b9u,inverse_solution(initial,incumbent));
+            auto split=begin+std::chrono::milliseconds(ms*15/200);
+            forward.initialize(split);
+            backward.initialize(seeds);
+            std::size_t exchanges=0;
+            auto exchange=[&](){
+                if(!valid(initial,forward.best_ops())||!valid(inverted,backward.best_ops()))
+                    throw std::runtime_error("invalid orientation incumbent");
+                if(forward.best_ops().size()<backward.best_ops().size()){
+                    backward.inject(inverse_solution(initial,forward.best_ops()));++exchanges;
+                }else if(backward.best_ops().size()<forward.best_ops().size()){
+                    forward.inject(inverse_solution(inverted,backward.best_ops()));++exchanges;
+                }
+            };
+            exchange();
+            auto quantum=std::chrono::milliseconds(std::max(20,std::min(500,ms/12)));
+            bool alternate=false;
+            while(Clock::now()<deadline){
+                auto until=std::min(deadline,Clock::now()+quantum);
+                if(alternate)backward.advance(until);else forward.advance(until);
+                exchange();alternate=!alternate;
+            }
+            ops=forward.best_ops();
+            auto candidate=inverse_solution(inverted,backward.best_ops());
+            if(candidate.size()<ops.size())ops=std::move(candidate);
+            std::cerr<<"orientation=dual exchanges="<<exchanges<<" forward{";forward.stats();
+            std::cerr<<"} inverse{";backward.stats();std::cerr<<"}";
+        }
+        if(!valid(initial,ops)||ops.size()>incumbent.size())throw std::runtime_error("invalid output");
         ops=optimize_local(initial,std::move(ops));
         if(!valid(initial,ops))throw std::runtime_error("invalid optimized output");
-        search.stats();
         std::cerr<<" moves="<<ops.size()<<" elapsed_ms="<<std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-begin).count()<<"\n";
         for(Op o:ops)std::cout<<names[o]<<'\n';
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

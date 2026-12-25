@@ -112,6 +112,32 @@ python3 benchmarks/compare_memetic.py --n 100 --cases 10 --budget-ms 2000 --warm
 
 See [joint memetic search](docs/memetic_search.md) for invariants, limitations, and measurements. The C submission is unchanged.
 
+### C++ research: inverse-permutation symmetry
+
+If a path sorts the rank permutation p, reversing its effective operations and
+inverting each instruction sorts p^-1. This gives alternative heuristic
+search trajectories without changing the optimal distance.
+
+```sh
+make -C research
+# $ARG must be the same input used to produce memetic.txt.
+research/memetic 10000 12 --inverse $ARG < memetic.txt > inverse.txt
+research/memetic 10000 12 --dual $ARG < memetic.txt > dual.txt
+research/memetic 10000 12 --sym-seeds $ARG < memetic.txt > sym-seeds.txt
+./checker $ARG < inverse.txt
+./checker $ARG < dual.txt
+./checker $ARG < sym-seeds.txt
+wc -l memetic.txt inverse.txt dual.txt sym-seeds.txt
+
+# Compare equal search budgets (same warm-start solution for all modes).
+python3 benchmarks/compare_symmetry.py --n 100 --cases 6 --budget-ms 1000 --warm-ms 1000
+```
+
+Default memetic behavior is unchanged for nontrivial inputs. `--inverse` spends
+the full budget on the inverse permutation; `--dual` alternates two persistent
+populations and migrates global improvements; `--sym-seeds` imports inverse C
+solutions into a single forward population. See [symmetry search](docs/symmetry_search.md).
+
 ### Learning experiment
 
 Train outside the C submission; only NumPy is required (Python 3.10+).
@@ -149,6 +175,7 @@ docs/         # Research plan and initial results
 - [x] Multi-start distribution / rollout / exact insertion-window DP / iterated order search (initial implementation)
 - [x] Learning to Rank with query-level rollout targets, adaptive portfolio allocation and initial ablations
 - [x] Joint removal/circular-order/reinsertion memetic search and differential tests
+- [x] Inverse-permutation search, dual-population migration, symmetric seeding
 - [ ] Improve learned ranking end-to-end utility and larger-budget ALNS
 - [ ] Improve feature representations and learned cost model
 - [ ] Same-input and matched-runtime comparison with reference solver
