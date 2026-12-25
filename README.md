@@ -82,6 +82,19 @@ python3 benchmarks/compare_search.py --n 100 --cases 10 --budget-ms 2000 --old-w
 
 Search diagnostics go to stderr; stdout contains only the verified operation sequence. The time budget is approximate. The new solver is model-free for now: [algorithm and experiment](docs/multi_search.md).
 
+### C++ research: learned ranking and adaptive portfolio
+
+```sh
+make -C research
+ARG=$(shuf -i 0-99999 -n 100 | xargs)
+./push_swap $ARG > baseline.txt
+research/multi 5000 128 8 4 2 --adaptive --alns $ARG < baseline.txt > ranked.txt
+./checker $ARG < ranked.txt
+wc -l baseline.txt ranked.txt
+```
+
+The optional example model can be used by adding `--rank-model research/models/rank100.txt` before the integers. In the initial end-to-end ablations, model-free adaptive ALNS was more promising than adding the ranker. The committed example model was trained on query-relative achieved completion costs, rather than random-walk distances. `--adaptive` races a larger partition portfolio, `--alns` adds regret-based query repair, and `--rank-model` is optional. In the initial 8-case, 2-second 100-element comparison, adaptive ALNS reduced median 445.5 → **433.5** (best 405); ranked ALNS median 436.5. For 500 elements, adaptive alone was stronger than ALNS in the small 2-second experiment. For details, training and ablations, see [rank search](docs/rank_search.md). The options do not change the mandatory C program.
+
 ### Learning experiment
 
 Train outside the C submission; only NumPy is required (Python 3.10+).
@@ -117,7 +130,8 @@ docs/         # Research plan and initial results
 - [x] Initial reproducible tests and ablations
 - [ ] Full Norminette and leak checks in the 42 environment
 - [x] Multi-start distribution / rollout / exact insertion-window DP / iterated order search (initial implementation)
-- [ ] Learning to Rank with query-level rollout targets and ablations
+- [x] Learning to Rank with query-level rollout targets, adaptive portfolio allocation and initial ablations
+- [ ] Improve learned ranking end-to-end utility and larger-budget ALNS
 - [ ] Improve feature representations and learned cost model
 - [ ] Same-input and matched-runtime comparison with reference solver
 - [ ] Reach the competitive medians (100: <350, 500: <2900), then stretch targets (<330/<2600)

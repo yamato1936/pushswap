@@ -1,4 +1,5 @@
 #include "window_dp.hpp"
+#include "rank.hpp"
 #include <iostream>
 #include <random>
 
@@ -26,6 +27,16 @@ int main(){
         State s{{v.begin(),v.begin()+split},{v.begin()+split,v.end()}};
         std::sort(s.a.begin(),s.a.end());
         std::rotate(s.a.begin(),s.a.begin()+rng()%s.a.size(),s.a.end());
+        RankContext context(s);auto target=targets(s);
+        for(int j=0;j<static_cast<int>(s.b.size());++j){
+            auto first=move_at(s,target,j);State child=s;apply_move(child,first);
+            for(double f:context.get(first))if(!std::isfinite(f))throw std::runtime_error("nonfinite rank feature");
+            for(int q=0;q<static_cast<int>(s.b.size());++q)if(j!=q){
+                int p=static_cast<int>(std::find(child.b.begin(),child.b.end(),s.b[q])-child.b.begin());
+                auto t=targets(child);int c=move_at(child,t,p).cost;
+                if(c!=context.next_cost(j,q))throw std::runtime_error("rank next-cost feature mismatch");
+            }
+        }
         auto order=s.b;std::shuffle(order.begin(),order.end(),rng);
         Start full{s,{},order,0};
         std::vector<Op> reconstructed;
@@ -33,8 +44,11 @@ int main(){
         if(slow!=fast||!valid(s,reconstructed))throw std::runtime_error("Fenwick cost mismatch");
         for(std::size_t i=0;i<=order.size();++i){
             std::vector<int> prefix(order.begin(),order.begin()+i);
-            if(!(after_prefix(full,order,i)==run_order(s,prefix).second))
+            auto [cost,end]=run_order(s,prefix);
+            if(!(after_prefix(full,order,i)==end))
                 throw std::runtime_error("prefix reconstruction mismatch");
+            if(partial_order_cost(full,prefix)!=static_cast<std::size_t>(cost+(end.b.empty()?finish_cost(end):0)))
+                throw std::runtime_error("partial order cost mismatch");
         }
         order.resize(std::min<std::size_t>(7,order.size()));
         auto ans=optimize_window(s,order);auto [cost,end]=run_order(s,ans);
@@ -67,5 +81,5 @@ int main(){
                 throw std::runtime_error("large prefix reconstruction mismatch");
         }
     }
-    std::cout<<"100 exact-window differential tests + 40 large order cost tests passed\n";
+    std::cout<<"100 exact-window and rank-feature differential tests + 40 large order cost tests passed\n";
 }

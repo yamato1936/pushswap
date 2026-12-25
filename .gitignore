@@ -13,3 +13,6 @@ research/model*.txt
 research/multi
 research/.build/
 research/test_search
+research/rank_data
+research/rank*.txt
+research/rank*.npz

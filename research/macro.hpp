@@ -89,10 +89,10 @@ public:
         return prefix(to)-prefix(from)+(to<from?total:0);
     }
 };
-inline std::size_t evaluate_fast(const Start& st,const std::vector<int>& order) {
+inline std::size_t partial_order_cost(const Start& st,const std::vector<int>& order) {
     const int n=st.state.n(),bsize=static_cast<int>(st.state.b.size());
-    if(order.size()!=st.state.b.size()||st.state.a.empty())return std::numeric_limits<std::size_t>::max();
-    if(order.empty())return st.prefix.size()+finish_cost(st.state);
+    if(order.size()>st.state.b.size()||st.state.a.empty())return std::numeric_limits<std::size_t>::max();
+    if(order.empty())return st.prefix.size()+(st.state.b.empty()?finish_cost(st.state):0);
     Fenwick a(n),b(bsize);std::vector<int> pos(n,-1);
     for(int x:st.state.a)a.add(x,1);
     for(int i=0;i<bsize;++i){b.add(i,1);pos[st.state.b[i]]=i;}
@@ -106,7 +106,11 @@ inline std::size_t evaluate_fast(const Start& st,const std::vector<int>& order) 
         a.add(x,1);b.add(p,-1);pos[x]=-1;
         atop=x;btop=(p+1)%bsize;++m;--k;
     }
-    return cost+std::min(atop,n-atop);
+    return cost+(k==0?std::min(atop,n-atop):0);
+}
+inline std::size_t evaluate_fast(const Start& st,const std::vector<int>& order) {
+    if(order.size()!=st.state.b.size())return std::numeric_limits<std::size_t>::max();
+    return partial_order_cost(st,order);
 }
 inline State after_prefix(const Start& start,const std::vector<int>& order,int count) {
     if(!count)return start.state;
