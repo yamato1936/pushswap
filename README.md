@@ -166,6 +166,38 @@ The default collision radius is 3. Maximum window is 4–14; the budget and
 node caps limit enumeration. Full correctness is checked before output.
 See [trajectory patching](docs/patch_search.md). The C submission is unchanged.
 
+### C++ research: interleaved push schedules (wave search)
+
+Wave search allows each moved rank's PB and PA to be interleaved with
+other ranks' events. Two static reference circles encode temporary and
+returned slots, and an exact dynamic program chooses the best
+interleaving for fixed removal and return orders.
+
+```sh
+make -C research
+make -C research test
+# Both inputs must sort the same $ARG.
+research/wave 10000 12 --seed-file best.txt \
+    --candidate-file wave-model.txt --multi-file wave-multi.txt \
+    $ARG < patched.txt > wave.txt
+./checker $ARG < wave.txt
+wc -l patched.txt wave.txt
+
+# A model-only or multiple-phase candidate might be longer than the
+# incumbent; try unrestricted patching on it before deciding.
+research/patch 10000 12 --plateau $ARG < wave-model.txt > wave-model-patched.txt
+./checker $ARG < wave-model-patched.txt
+```
+
+The stdout result never exceeds the validated incumbent. Optional candidate
+files may contain longer verified solutions (or be empty if no candidate
+exists); check that they are nonempty and keep filenames distinct before
+patching. `--inverse` runs the evolutionary search on the inverse
+permutation and maps the result back. The research input limit is 2000.
+
+See [interleaved push schedules](docs/wave_search.md) for representation,
+DP invariants, tests and benchmark results. The C solvers are unchanged.
+
 ### Learning experiment
 
 Train outside the C submission; only NumPy is required (Python 3.10+).
@@ -205,6 +237,7 @@ docs/         # Research plan and initial results
 - [x] Joint removal/circular-order/reinsertion memetic search and differential tests
 - [x] Inverse-permutation search, dual-population migration, symmetric seeding
 - [x] Unrestricted local trajectory patching, bidirectional search and multi-source collisions
+- [x] Interleaved PB/PA genome with exact schedule and event-window DP
 - [ ] Improve learned ranking end-to-end utility and larger-budget ALNS
 - [ ] Improve feature representations and learned cost model
 - [ ] Same-input and matched-runtime comparison with reference solver
