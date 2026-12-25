@@ -20,7 +20,8 @@ char	*op_name(t_op op)
 
 int	error(void)
 {
-	write(2, "Error\n", 6);
+	if (write(2, "Error\n", 6) != 6)
+		return (1);
 	return (1);
 }
 

@@ -70,9 +70,9 @@ int	main(int argc, char **argv)
 		return (error());
 	ok = execute(&s);
 	if (ok && sorted(&s))
-		write(1, "OK\n", 3);
+		ok = (write(1, "OK\n", 3) == 3);
 	else if (ok)
-		write(1, "KO\n", 3);
+		ok = (write(1, "KO\n", 3) == 3);
 	state_free(&s);
 	if (!ok)
 		return (error());

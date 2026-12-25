@@ -18,7 +18,7 @@ void __wrap_free(void *p) {
 }
 __attribute__((destructor)) static void check(void) {
     if (count) {
-        write(2, "ALLOC_MISMATCH\n", 15);
+        if (write(2, "ALLOC_MISMATCH\n", 15) != 15) _exit(91);
         _exit(90);
     }
 }
